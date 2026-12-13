@@ -8,6 +8,23 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint and static security analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Ruff (style, bugs, bandit rules)
+        run: ruff check --output-format=github .
+      - name: Bandit
+        run: bandit -c pyproject.toml -r ciphervault
+      - name: pip-audit (known CVEs in dependencies)
+        run: pip-audit -r requirements.txt
+
   test-sqlite:
     runs-on: ubuntu-latest
     strategy:
@@ -20,7 +37,13 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: pip install -r requirements-dev.txt
-      - run: pytest --cov=ciphervault --cov-report=term-missing
+      - name: Tests with coverage gate (90%)
+        run: pytest --cov=ciphervault --cov-report=term-missing --cov-report=xml
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.12'
+        with:
+          name: coverage
+          path: coverage.xml
 
   test-mssql:
     runs-on: ubuntu-latest
@@ -48,7 +71,7 @@ jobs:
           sudo apt-get update
           sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
       - run: pip install -r requirements-dev.txt
-      - run: pytest -v
+      - run: pytest -v -p no:cacheprovider
 
   docker:
     runs-on: ubuntu-latest
@@ -56,4 +79,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t ciphervault .
-      - run: docker run --rm ciphervault generate -n 24
+      - name: CLI smoke test
+        run: docker run --rm ciphervault generate --passphrase 6
+      - name: API smoke test
+        run: |
+          docker run -d --name cv -p 8000:8000 ciphervault serve --host 0.0.0.0
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8000/api/v1/health && exit 0; sleep 1; done
+          docker logs cv; exit 1
+      - name: Trivy image scan (HIGH/CRITICAL, fixable)
+        # Pinned to a commit SHA: third-party actions are a supply-chain risk.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ciphervault
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
