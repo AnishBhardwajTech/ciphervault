@@ -13,7 +13,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel && pip install --no-cache-dir -r requirements.txt
+# pip is only needed at build time. Removing it shrinks the attack surface and
+# drops its vendored copy of setuptools (flagged by Trivy as CVE-2025-47273).
+RUN pip install --no-cache-dir -r requirements.txt \
+ && python -m pip uninstall -y pip setuptools wheel
 COPY ciphervault ./ciphervault
 
 # Unprivileged user; the vault database lives on a volume.
