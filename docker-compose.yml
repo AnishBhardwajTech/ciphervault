@@ -1,24 +1,41 @@
-# Runs CipherVault against a real MS SQL Server.
-#   docker compose up -d mssql
-#   docker compose run --rm app init
-#   docker compose run --rm app add github
+# CipherVault against a real MS SQL Server.
+#   docker compose up -d mssql api        REST API on http://127.0.0.1:8000/docs
+#   docker compose run --rm cli init      CLI against the same database
+#   docker compose run --rm cli add github
+x-db: &db
+  CIPHERVAULT_DB: "mssql://DRIVER={ODBC Driver 18 for SQL Server};SERVER=mssql,1433;DATABASE=master;UID=sa;PWD=${MSSQL_SA_PASSWORD:-CipherVault#2026};TrustServerCertificate=yes"
+  CIPHERVAULT_AUDIT_KEY: ${CIPHERVAULT_AUDIT_KEY:-change-me-to-a-long-random-value}
+
 services:
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-CipherVault#2026}
-    ports: ["1433:1433"]
+    ports: ["127.0.0.1:1433:1433"]
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
       interval: 5s
       retries: 20
-  app:
+
+  api:
     build: .
+    command: ["serve", "--host", "0.0.0.0"]
+    depends_on:
+      mssql: { condition: service_healthy }
+    environment: *db
+    ports: ["127.0.0.1:8000:8000"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  cli:
+    build: .
+    profiles: [cli]
     depends_on:
       mssql: { condition: service_healthy }
     environment:
+      <<: *db
       CIPHERVAULT_USER: ${USER:-anish}
-      CIPHERVAULT_DB: "mssql://DRIVER={ODBC Driver 18 for SQL Server};SERVER=mssql,1433;DATABASE=master;UID=sa;PWD=${MSSQL_SA_PASSWORD:-CipherVault#2026};TrustServerCertificate=yes"
     stdin_open: true
     tty: true

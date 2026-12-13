@@ -9,12 +9,21 @@ import os
 
 import pytest
 
+from ciphervault import crypto
 from ciphervault.db import Database
 
-# Low iteration count keeps the test suite fast; production uses 600,000.
-FAST = 1_000
-
+PW = "correct-horse-battery-staple"
 BACKENDS = ["sqlite"] + (["mssql"] if os.environ.get("CIPHERVAULT_TEST_MSSQL") else [])
+
+
+@pytest.fixture(autouse=True)
+def fast_kdf(monkeypatch):
+    """Cheap KDF settings keep the suite fast; production uses 64 MiB Argon2id."""
+    monkeypatch.setattr(crypto, "ARGON2_TIME_COST", 1)
+    monkeypatch.setattr(crypto, "ARGON2_MEMORY_KIB", 1024)
+    monkeypatch.setattr(crypto, "ARGON2_PARALLELISM", 1)
+    monkeypatch.setattr(crypto, "PBKDF2_ITERATIONS", 1000)
+    monkeypatch.delenv("CIPHERVAULT_AUDIT_KEY", raising=False)
 
 
 @pytest.fixture(params=BACKENDS)

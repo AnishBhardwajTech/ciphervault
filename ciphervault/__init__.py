@@ -1,6 +1,7 @@
-"""CipherVault: an encrypted secret vault with password-derived keys."""
+"""CipherVault: an encrypted secret vault with envelope encryption and Argon2id keys."""
 
-from .vault import Vault, AuthError, VaultLocked, EntryNotFound
+from .vault import AuthError, Entry, EntryNotFound, RecoveryError, TwoFactorRequired, Vault, VaultLocked
 
-__all__ = ["Vault", "AuthError", "VaultLocked", "EntryNotFound"]
-__version__ = "1.0.0"
+__all__ = ["Vault", "Entry", "AuthError", "TwoFactorRequired", "VaultLocked", "EntryNotFound",
+           "RecoveryError"]
+__version__ = "2.0.0"
