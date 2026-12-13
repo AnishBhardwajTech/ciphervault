@@ -179,7 +179,9 @@ def _vault_command(args, vault: Vault) -> int:
             notes=input("Notes (optional): "),
             tags=[t.strip() for t in args.tags.split(",") if t.strip()],
         ), overwrite=args.overwrite)
-        print(f"Saved {args.name}." + (f" Generated secret: {secret}" if args.generate else ""))
+        # Never echo the secret here: it would land in terminal scrollback and logs.
+        print(f"Saved {args.name}." + (f" Generated secret stored; view it with: get {args.name} --show"
+                                       if args.generate else ""))
     elif cmd == "get":
         e = vault.get(args.name)
         print(f"name:     {e.name}\nusername: {e.username}\nurl:      {e.url}\nnotes:    {e.notes}")
